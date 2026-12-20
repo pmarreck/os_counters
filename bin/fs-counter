@@ -251,45 +251,7 @@ function FsCounter:destroy(force)
 end
 
 -- CLI Interface
-local function show_help()
-    print([[
-fs-counter - Filesystem-based atomic counter using file locking
-
-Usage: fs-counter <action> <key> [value]
-
-Actions:
-  create <key> [initial_value]  Create counter with optional initial value (default: 0)
-  inc <key>                     Increment counter atomically, return new value
-  dec <key>                     Decrement counter atomically, return new value
-  set <key> <value>             Set counter to specific value
-  get <key>                     Get current counter value
-  destroy <key>                 Destroy counter
-  list                          List all existing counters
-
-Options:
-  -h, --help                    Show this help message
-  --test                        Run tests
-  --about                       Show detailed information
-
-Examples:
-  fs-counter create mycounter 10
-  fs-counter inc mycounter
-  fs-counter get mycounter
-  fs-counter destroy mycounter
-]])
-end
-
-local function print_about()
-    print("Atomic counter using filesystem-based locking")
-end
-
--- Main execution
 local function main(args)
-    if #args == 0 or args[1] == "-h" or args[1] == "--help" then
-        show_help()
-        return
-    end
-    
     if args[1] == "--test" then
         -- Run tests from the test file
         local self = (arg and arg[0]) or ""
@@ -302,11 +264,6 @@ local function main(args)
         local tf
         for _, p in ipairs(cands) do local fh = io.open(p, "r"); if fh then fh:close(); tf = p; break end end
         if tf then os.execute("COUNTER_TYPE=fs exec " .. tf) else io.stderr:write("counter test file not found\n"); os.exit(1) end
-        return
-    end
-    
-    if args[1] == "--about" then
-        print_about()
         return
     end
     

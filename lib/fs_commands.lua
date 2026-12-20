@@ -41,12 +41,50 @@ return function(FsCounter, print, warn, exit)
         return value
     end
 
+    local function show_help()
+        print([[
+fs-counter - Filesystem-based atomic counter using file locking
+
+Usage: fs-counter <action> <key> [value]
+
+Actions:
+  create <key> [initial_value]  Create counter with optional initial value (default: 0)
+  inc <key>                     Increment counter atomically, return new value
+  dec <key>                     Decrement counter atomically, return new value
+  set <key> <value>             Set counter to specific value
+  get <key>                     Get current counter value
+  destroy <key>                 Destroy counter
+  list                          List all existing counters
+
+Options:
+  -h, --help                    Show this help message
+  --test                        Run tests
+  --about                       Show detailed information
+
+Examples:
+  fs-counter create mycounter 10
+  fs-counter inc mycounter
+  fs-counter get mycounter
+  fs-counter destroy mycounter
+]])
+    end
+
+    local function print_about()
+        print("Atomic counter using filesystem-based locking")
+    end
+
     return function(args)
         local action = args[1]
         local key = args[2]
         local value = args[3]
 
-        if action == "create" then
+        if not action or action == "--help" or action == "-h" then
+            show_help()
+
+        elseif action == "--about" then
+            print_about()
+
+        elseif action == "create" then
             if not key then
                 warn("Usage: fs-counter create <key> [initial_value]\n")
                 exit(2)
