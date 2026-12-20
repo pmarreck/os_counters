@@ -25,6 +25,8 @@ Counter 'done' created with value 0
 2
 ```
 
+[Try the two-client demo](https://pmarreck.github.io/os_counters/README.html#demo) and see how two updates can leave a total of one.
+
 ## Why one command matters
 
 Suppose both workers run `counter get done` and see 0. If each then runs
