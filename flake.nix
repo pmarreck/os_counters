@@ -24,7 +24,7 @@
             runHook preInstall
             mkdir -p $out/bin $out/lib $out/share/os_counters/tests
             cp bin/fs-counter bin/posix-counter bin/sysv-counter $out/bin/
-            cp lib/truthy.lua $out/lib/
+            cp lib/truthy.lua lib/fs_commands.lua $out/lib/
             cp tests/counter_test $out/share/os_counters/tests/counter_test
             chmod +x $out/bin/fs-counter $out/bin/posix-counter $out/bin/sysv-counter
             # `counter` is the default (filesystem) backend
