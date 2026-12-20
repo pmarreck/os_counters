@@ -95,13 +95,21 @@ on Linux, run `nix develop -c bash tests/measure` in this checkout.
 
 ```sh
 nix develop
-./test                       # file locking, including 32 × 10 increments
+./test                       # file locking, Elm, browser CLI and README build
+COUNTER_TYPE=fs ./test       # file tests only, including 32 × 10 increments
 COUNTER_TYPE=posix ./test    # shared memory CLI
 COUNTER_TYPE=sysv ./test     # System V CLI
-nix flake check              # sandboxed file tests and README build
 nix build .#readme           # open result/README.html offline
 node tests/readme.mjs result/README.html  # requires Node and Chromium
+node tests/terminal-v1.mjs result/README.html  # required before the Elm release
 ```
+
+The page builds from this README. Elm manages the race, command input and
+results. The browser runs the same Lua operations as the file CLI using
+Fengari and a private table. Try `counter create jobs 37`, then `counter inc jobs`.
+Reset clears the table and the race. The browser accepts 16 counters, ASCII
+names of up to 32 letters, digits, underscores or hyphens and signed integers
+of up to nine digits. Use the native tools to test file locks and shared memory.
 
 On macOS the System V suite skips if `sudo -n` is unavailable.
 The two shared memory suites check the command interface sequentially.

@@ -36,58 +36,32 @@
     <div class="example"><div class="line"><strong>Shell example</strong><span>counter / fs</span></div>@@EXAMPLE@@</div>
   </div>
   <section id="demo" aria-labelledby="heading">
-    <div class="controls">
-      <div class="line"><strong>Virtual clients</strong><button id="reset" hidden>Reset ↺</button></div>
+    <div id="app" class="controls">
       <h2 id="heading">Make an update disappear</h2>
       <p id="fallback">A and B both read 0. Each writes 1. Two atomic increments would give 2.
-      Enable JavaScript to choose the order yourself.</p>
-      <div id="inputs" hidden>
-        <p>Tap a client once to read, again to write. Try <b>A B A B</b> to make both read the same value. Each write also finishes one atomic increment.</p>
-        <div class="buttons">
-          <button data-client="A">A · Read</button><button data-client="B">B · Read</button>
-        </div>
-        <div class="presets">
-          <button data-sequence="ABAB">Overlap · ABAB</button>
-          <button data-sequence="AABB">In order · AABB</button>
-        </div>
-        <div id="terminal" hidden>
-          <p>At <code>step &gt;</code> type A, B or a sequence, then press Enter. Type <code>reset</code> to start over.</p>
-          <div id="tty"></div>
-        </div>
-      </div>
-    </div>
-    <div class="plot">
-      <div class="line"><strong>Counter / done</strong><span id="engine">Example</span></div>
-      <div id="results" aria-live="polite" aria-atomic="true">
-        <div class="totals">
-          <div>Read + write <b id="split">1</b></div>
-          <div>Atomic inc <b id="safe">2</b></div>
-        </div>
-        <p id="status">One update lost.</p>
-      </div>
-      <div id="history" hidden><div class="line"><strong>Step history</strong><span id="steps"></span></div>
-        <ol id="trace"></ol>
-      </div>
-      <p class="caption">You control two simulated clients in this tab. No shell or OS backend runs here.
-      <a href="#native-run">See the measured Linux run ↓</a></p>
+      Enable JavaScript to choose the order or run counter commands in this tab.</p>
+      <a href="#install">Install the command line tool ↓</a>
     </div>
   </section>
   <article>@@GUIDE@@</article>
 </main>
 <footer>
   <details><summary>How this demo works and licenses</summary>
-    <p>The split update saves a value in each client's memory. A write stores that value plus one, even if the other client has changed the total. On each write, the second counter runs one WebAssembly <code>i32.atomic.rmw.add</code> when supported. The JavaScript fallback adds one in a single step. The native file backend uses a lock instead.</p>
-    <p>Ghostty Web supplies the optional terminal. Its input goes only to this demo. Everything resets on reload. The page bundles os_counters, ghostty-web and Ghostty under the following licenses.</p>
+    <p>The split update saves a value in each client's memory. A write stores that value plus one, even if the other client has changed the total. The second counter replays the schedule with one WebAssembly <code>i32.atomic.rmw.add</code> per completed write when supported. The Elm fallback adds one in a single step. The native file backend uses a lock instead.</p>
+    <p>Elm handles commands and results. Fengari runs the file counter’s Lua commands against temporary memory. No host files, locks or shell processes are used. All input stays in this tab and resets on reload. The page bundles os_counters, Elm, Fengari, Ghostty Web and Ghostty under the following licenses.</p>
     <pre>@@LICENSE@@</pre>
   </details>
   <a href="#top">Back to top ↑</a>
 </footer>
 <script>@@GHOSTTY@@</script>
 <script>
-@@TERMINAL@@
+@@ELM@@
 </script>
 <script>
 const wasmBase64 = '@@WASM@@'
-@@DEMO@@
+@@ENGINE@@
+</script>
+<script type="module">
+@@TERMINAL@@
 </script>
 </body></html>

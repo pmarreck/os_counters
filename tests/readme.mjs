@@ -1,12 +1,14 @@
-import {tmpdir} from "node:os"
-import {spawn} from 'node:child_process'
+import {browserChecks} from './browser.mjs'
+import {spawnSync} from 'node:child_process'
 import fs from 'node:fs'
-import assert from 'node:assert/strict'
 import path from 'node:path'
-import {pathToFileURL} from 'node:url'
+import assert from 'node:assert/strict'
 
 // Advance Ghostty Web 0.4's blink timer explicitly, leaving browser paints real.
 function installBlinkClock() {
+  window.paint = async () => {
+    for(let i=0;i<3;++i) await new Promise(requestAnimationFrame)
+  }
   const schedule = window.setInterval
   const cancel = window.clearInterval
   const timers = new Map()
@@ -75,58 +77,62 @@ async function checkCursor(js, initiallyFocused) {
   await focus('#tty', blinking)
 }
 
-const profile=fs.mkdtempSync(path.join(tmpdir(),"counter-check-"))
-const p=spawn('chromium',['--headless','--disable-gpu','--no-first-run','--disable-background-networking','--remote-debugging-pipe','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','ignore','pipe','pipe']})
-let id=0,buf=''
-const callbacks=new Map()
-p.stdio[4].setEncoding('utf8').on('data',data=>{
- buf+=data
- while(buf.includes('\0')){
- const j=buf.indexOf('\0'),msg=JSON.parse(buf.slice(0,j))
- buf=buf.slice(j+1)
- if(callbacks.has(msg.id)){callbacks.get(msg.id)(msg);callbacks.delete(msg.id)}
- }
-})
-const send=(method,params={},sessionId)=>new Promise((resolve,reject)=>{
- const current=++id
- callbacks.set(current,m=>m.error?reject(Error(m.error.message)):resolve(m.result))
- p.stdio[3].write(JSON.stringify({id:current,method,params,sessionId})+'\0')
-})
-try{
- const {targetId}=await send('Target.createTarget',{url:'about:blank'})
- const {sessionId}=await send('Target.attachToTarget',{targetId,flatten:true})
- const dom=(m,a)=>send(m,a,sessionId)
- const js=async expression=>{
- const r=await dom('Runtime.evaluate',{expression,returnByValue:true,awaitPromise:true})
- if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text)
- return r.result.value
- }
- await dom('Page.enable')
- await dom('Page.addScriptToEvaluateOnNewDocument',{source:'('+installBlinkClock+')()'})
- const arg=process.argv[2] || 'result-docs/README.html'
- const url=arg.startsWith('https://')?arg:pathToFileURL(path.resolve(arg)).href
- const until=async condition=>{
-   for(let attempt=0;attempt<120;attempt++){
-     if(await js(condition))return
-     await new Promise(resolve=>setTimeout(resolve,100))
+await browserChecks(installBlinkClock,async ({dom,js,profile,until,click,keys,drag,counts,size,load,fit,capture,focus,current})=>{
+ const compareCLI = async () => {
+   const dir = fs.mkdtempSync(path.join(profile,'native-'))
+   const native = args => spawnSync(path.resolve('bin/fs-counter'),args,{
+     encoding:'utf8',env:{...process.env, FS_COUNTER_DIR:dir}
+   })
+   assert.equal(native(['create','done','0']).status,0)
+   for(const args of [['create','night_73','37'],['inc','night_73'],['set','night_73','bad'],
+       ['get','night_73'],['dec','night_73'],['set','night_73','-13'],['list'],['destroy','night_73'],
+       ['destroy','night_73','--force'],['inc'],['--help'],['--about']]){
+     const line='counter '+args.join(' ')
+     const {status,stdout,stderr}=native(args)
+     await js('document.querySelector("#command").select()')
+     await dom('Input.insertText',{text:line})
+     await keys('Enter')
+     const [actual,exit,out,err]=await current()
+     assert.deepEqual([actual,exit,out],[line,'Exit '+status,stdout.trim()])
+     if(args.includes('bad')){
+       assert.match(stderr,/Value must be a number/)
+       assert.equal(err,'Value must be a number')
+     } else assert.equal(err,stderr.trim())
    }
-   throw Error('Timed out waiting for '+condition)
+   await click('#reset')
+   await js('document.querySelector("#command").select()')
+   await dom('Input.insertText',{text:'counter get dne'})
+   await keys('ArrowLeft','ArrowLeft','o','Enter')
+   assert.deepEqual(await current(),['counter get done','Exit 0','0',''])
+   await click('#reset')
  }
- const click=selector=>js('document.querySelector('+JSON.stringify(selector)+').click()')
- const counts=async (split,safe)=>assert.deepEqual(await js('[document.querySelector("#split").textContent,document.querySelector("#safe").textContent]'), [String(split),String(safe)])
- const size=width=>dom('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<500})
- const load=async suffix=>{
-   await dom('Page.navigate',{url:url+suffix})
-   await until('location.href==='+JSON.stringify(url+suffix)+' && document.readyState==="complete"')
+ const disclosure=async width=>{
+   const [x,y] = await js(`(() => {
+     const summary=document.querySelector('summary')
+     summary.scrollIntoView({block:'center'})
+     const rect=summary.getBoundingClientRect()
+     return [rect.left+9,rect.top+rect.height/2]
+   })()`)
+   await dom('Input.dispatchMouseEvent',{type:'mouseMoved',x,y})
+   assert.equal(await js(`getComputedStyle(document.elementFromPoint(${x},${y})).cursor`),'pointer')
+   assert.equal(await js(`[...document.querySelectorAll('button:enabled,a,summary')].every(el=>getComputedStyle(el).cursor==='pointer')`),true)
+   if(width===390){
+     await dom('Emulation.setTouchEmulationEnabled',{enabled:true})
+     await dom('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]})
+     await dom('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]})
+     await dom('Emulation.setTouchEmulationEnabled',{enabled:false})
+   }else{
+     await focus('summary')
+     await keys('Enter')
+   }
+   await until('document.querySelector("details").open')
+   await fit()
+   await click('summary')
  }
- const fit=async()=>assert.equal(await js('document.documentElement.scrollWidth<=innerWidth'),true,'horizontal overflow')
- const capture=async name=>{
-   if(process.env.PREVIEWS)fs.writeFileSync(path.join(process.env.PREVIEWS,name+'.png'),Buffer.from((await dom('Page.captureScreenshot')).data,'base64'))
- }
- for(const width of [1360,390,320]){
+ for(const width of [1360,390,320,3440]){
    await size(width)
    await load('?width='+width)
-   await until('!document.querySelector("#inputs").hidden')
+   await until('document.querySelector("#inputs")!==null')
    await until('document.querySelector("#tty canvas")!==null')
    console.log(width,await js('[document.activeElement.tagName,document.querySelector("#engine").textContent,scrollY]'))
    assert.equal(await js('document.querySelector("#tty").contains(document.activeElement)'),width>850)
@@ -137,11 +143,24 @@ try{
    await fit()
    await counts(0,0)
    await capture('top-'+width)
+   if(width===1360)await drag()
    await checkCursor(js,width>850)
+   if(width===1360) {
+     await dom('Emulation.setPageScaleFactor',{pageScaleFactor:2})
+     await fit()
+     await keys('a','a','Enter')
+     await counts(1,1)
+     await dom('Emulation.setPageScaleFactor',{pageScaleFactor:1})
+     await click('#reset')
+   }
+   if(width===1360)await compareCLI()
+   if(width===3440)assert.ok(await js('document.querySelector("article").getBoundingClientRect().left >= document.querySelector("#demo").getBoundingClientRect().right && document.querySelector("main").offsetWidth>2000'))
    for(const id of 'ABAB')await click('[data-client="'+id+'"]')
    await counts(1,2)
    await js('document.querySelector("#demo").scrollIntoView()')
    await capture('race-'+width)
+   await js('document.querySelector(".commands").scrollIntoView({block:"center"})')
+   await capture('cli-'+width)
    await click('[data-sequence="AABB"]')
    await counts(2,2)
    await click('#reset')
@@ -163,8 +182,7 @@ try{
    await counts(5,6)
    await type('reset')
    await counts(0,0)
-   await click('summary')
-   await fit()
+   await disclosure(width)
    await click('nav a[href="#install"]')
    await click('nav a[href="#demo"]')
    await js('history.back()')
@@ -177,22 +195,32 @@ try{
  await until('document.querySelector("#tty canvas")!==null')
  assert.equal(await js('document.querySelector("#tty").contains(document.activeElement)'),false)
  assert.deepEqual(await js('cursorFrames()'),[true,true,true])
+ await click('[data-client="A"]')
+ await dom('Page.reload',{ignoreCache:true})
+ await until('document.readyState==="complete" && document.querySelector("#tty canvas")!==null && document.querySelector("#steps").textContent==="0 / 12"')
+ assert.equal(await js('location.hash'), '#demo')
+ assert.equal(await js('document.querySelector("#tty").contains(document.activeElement)'),false)
+ await dom('Emulation.setTouchEmulationEnabled',{enabled:true})
+ await load('?touch=wide')
+ await until('document.querySelector("#tty canvas")!==null')
+ await js('paint()')
+ assert.equal(await js('document.querySelector("#tty").contains(document.activeElement)'),false)
+ await dom('Emulation.setTouchEmulationEnabled',{enabled:false})
  await size(320)
  await dom('Page.addScriptToEvaluateOnNewDocument',{source:'window.WebAssembly=undefined'})
  await load('?fallback=1#demo')
  await click('[data-sequence="ABAB"]')
  await counts(1,2)
- assert.equal(await js('document.querySelector("#engine").textContent'),'JS simulation')
+ assert.equal(await js('document.querySelector("#engine").textContent'),'Elm simulation')
  await click('#reset')
  await counts(0,0)
+ await until('document.querySelector("#terminal").textContent.includes("unavailable")')
+ await click('form button')
+ assert.deepEqual(await current(),['counter inc done','Exit 0','1',''])
  await dom('Emulation.setScriptExecutionDisabled',{value:true})
  await load('?static=1#native-run')
  await fit()
  assert.equal(await js('document.querySelectorAll("article table:last-of-type tbody tr").length'),3)
  assert.ok(await js('document.querySelector(".example").innerText.includes("counter get done") && !document.querySelector("#fallback").hidden'))
  console.log('Passed desktop, narrow, input, history, reset and fallbacks')
-}finally{
- await send('Browser.close')
- if(p.exitCode===null)await new Promise(resolve=>p.once('exit',resolve))
- fs.rmSync(profile,{force:true,recursive:true,maxRetries:3})
-}
+})

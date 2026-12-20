@@ -1,55 +1,87 @@
-// Optional line input. The caller owns command interpretation and reset.
-async function openTerminal(element, prompt, submit) {
-  await GhosttyWeb.init()
-  const term = new GhosttyWeb.Terminal({
-    cols:32, rows:4, fontSize:14, fontFamily:'"Berkeley Mono",monospace',
-    theme:{background:'#132738',foreground:'#ffffff',yellow:'#ffe50a',cursor:'#f0cc09'}
-  })
-  element.parentElement.hidden = false
-  // Ghostty Web 0.4 focuses twice during open, even on touch screens.
-  const focus = term.focus
-  term.focus = () => {}
-  try { term.open(element) } finally { term.focus = focus }
-  // Ghostty can route keystrokes through the host or its hidden textarea.
-  const syncCursor = () => {
-    term.options.cursorBlink = document.hasFocus() && element.contains(document.activeElement)
+// Keep the existing Ghostty Web 0.4 prompt until the shared v1 modules ship.
+// Only Elm interprets submitted lines and provides the counter summary.
+class CounterTerminal extends HTMLElement {
+  static observedAttributes = ['data-frame']
+  line = ''
+
+  send(detail) {
+    this.dispatchEvent(new CustomEvent('terminal', {detail}))
   }
-  element.addEventListener('focusin', syncCursor)
-  element.addEventListener('focusout', syncCursor)
-  window.addEventListener('focus', syncCursor)
-  window.addEventListener('blur', syncCursor)
-  syncCursor()
-  element.setAttribute("aria-label", "Step a client with A or B, or type reset")
-  const fit = () => term.resize(Math.max(22,Math.floor(element.clientWidth/9)),4)
-  fit()
-  new ResizeObserver(fit).observe(element)
-  let line = ''
-  function show(message) {
-    line = ''
-    term.clear()
-    term.write('\r\x1b[2K')
-    term.writeln(message)
-    term.write('\x1b[33m' + prompt + '\x1b[0m')
-  }
-  term.onData(data => {
-    if (data.length > 32 || data.includes('\x1b')) return
-    for (const c of data.replaceAll('\r\n','\n')) {
-      if (c === '\r' || c === '\n') {
-        show(submit(line.trim()))
-      } else if (c === '\x7f' || c === '\b') {
-        if (line) {
-          line = line.slice(0,-1)
-          term.write('\b \b')
-        }
-      } else if (/^[ -~]$/.test(c) && line.length < 16) {
-        line += c
-        term.write(c)
+
+  async connectedCallback() {
+    const controller = this.controller = new AbortController()
+    const {signal} = controller
+    try {
+      await GhosttyWeb.init()
+      if (signal.aborted) return
+      const term = this.term = new GhosttyWeb.Terminal({
+        cols:32, rows:6, fontSize:14, fontFamily:'"Berkeley Mono",monospace',
+        theme:{background:'#132738',foreground:'#ffffff',yellow:'#ffe50a',cursor:'#f0cc09'}
+      })
+      // Suppress both open-time focus attempts, including the deferred one.
+      const focus = term.focus
+      term.focus = () => {}
+      try { term.open(this) } finally { term.focus = focus }
+
+      const media = matchMedia('(prefers-reduced-motion: reduce)')
+      const sync = () => {
+        term.options.cursorBlink = !media.matches && !document.hidden &&
+          document.hasFocus() && this.contains(document.activeElement)
       }
+      for (const [node, event] of [[this,'focusin'],[this,'focusout'],[window,'focus'],
+          [window,'blur'],[document,'visibilitychange'],[media,'change']]) {
+        node.addEventListener(event, sync, {signal})
+      }
+      const fit = () => {
+        term.resize(Math.max(22, Math.floor(this.clientWidth / 9)), 6)
+        this.paint()
+      }
+      this.observer = new ResizeObserver(fit)
+      this.observer.observe(this)
+      fit()
+      this.input = term.onData(data => {
+        if (data.length > 96 || data.includes('\x1b')) return
+        for (const c of data.replaceAll('\r\n','\n')) {
+          if (c === '\r' || c === '\n') {
+            this.send({tag:'submit', line:this.line})
+            this.line = ''
+          } else if (c === '\x7f' || c === '\b') {
+            this.line = this.line.slice(0,-1)
+          } else if (/^[ -~]$/.test(c) && this.line.length < 96) {
+            this.line += c
+          }
+        }
+        this.paint()
+      })
+      if (matchMedia('(min-width: 851px) and (not (pointer: coarse))').matches &&
+          !location.hash && document.activeElement === document.body) {
+        this.focus({preventScroll:true})
+      }
+      sync()
+      this.send({tag:'mounted'})
+    } catch {
+      if (!signal.aborted) this.send({tag:'failed'})
     }
-  })
-  if (matchMedia('(min-width: 851px) and (not (pointer: coarse))').matches &&
-      !location.hash && document.activeElement === document.body) {
-    element.focus({preventScroll:true})
   }
-  return show
+
+  attributeChangedCallback() {
+    if (this.term) this.paint()
+  }
+
+  paint() {
+    const {summary, prompt} = JSON.parse(this.dataset.frame)
+    if (![summary,prompt].every(s => typeof s === 'string' && /^[ -~]{1,22}$/.test(s))) {
+      this.send({tag:'failed'})
+      return
+    }
+    this.term.write(`\x1b[2J\x1b[H${summary}\r\n\x1b[33m${prompt}\x1b[0m${this.line}`)
+  }
+
+  disconnectedCallback() {
+    this.controller.abort()
+    this.observer?.disconnect()
+    this.input?.dispose()
+    this.term?.dispose()
+  }
 }
+customElements.define('counter-terminal', CounterTerminal)
