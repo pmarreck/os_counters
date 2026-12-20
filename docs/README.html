@@ -74,6 +74,7 @@ button:enabled:hover {border-color:var(--lime);box-shadow:inset 0 0 0 1px var(--
 #terminal {border-top:1px solid #446073;margin-top:18px}
 #terminal p {font-size:14px}
 #tty {min-height:60px;overflow:hidden}
+#tty, #tty [contenteditable], #tty textarea {caret-color:transparent}
 #tty:focus-within {box-shadow:0 2px var(--lime)}
 .plot {display:flex;flex-direction:column;background:#18394c radial-gradient(#33576a 1px,transparent 1px) 0 0/18px 18px}
 .totals {text-align:center;gap:0;margin:25px 0 0;font-weight:600}
@@ -355,6 +356,15 @@ async function openTerminal(element, prompt, submit) {
   const focus = term.focus
   term.focus = () => {}
   try { term.open(element) } finally { term.focus = focus }
+  // Ghostty can route keystrokes through the host or its hidden textarea.
+  const syncCursor = () => {
+    term.options.cursorBlink = document.hasFocus() && element.contains(document.activeElement)
+  }
+  element.addEventListener('focusin', syncCursor)
+  element.addEventListener('focusout', syncCursor)
+  window.addEventListener('focus', syncCursor)
+  window.addEventListener('blur', syncCursor)
+  syncCursor()
   element.setAttribute("aria-label", "Step a client with A or B, or type reset")
   const fit = () => term.resize(Math.max(22,Math.floor(element.clientWidth/9)),4)
   fit()
