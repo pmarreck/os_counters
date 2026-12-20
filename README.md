@@ -96,7 +96,7 @@ nix develop
 ./test                       # file locking, including 32 × 10 increments
 COUNTER_TYPE=posix ./test    # shared memory CLI
 COUNTER_TYPE=sysv ./test     # System V CLI
-nix flake check              # sandboxed file tests
+nix flake check              # sandboxed file tests and README build
 nix build .#readme           # open result/README.html offline
 node tests/readme.mjs result/README.html  # requires Node and Chromium
 ```

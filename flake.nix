@@ -1,5 +1,5 @@
 {
-  description = "os_counters — cross-process atomic counters in LuaJIT with three backends (filesystem locking, POSIX shm, System V IPC) trading off portability vs. capability per OS";
+  description = "os_counters — atomic file counters and POSIX and System V shared memory CLIs in LuaJIT";
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/78cc855faf4382e44b781c23bf9f456b924ef0e2";
@@ -44,6 +44,7 @@
         packages.default = os_counters;
         packages.os_counters = os_counters;
         packages.readme = import ./docs/readme.nix { inherit pkgs; };
+        checks.readme = self.packages.${system}.readme;
 
         # Garnix runs this. Only the fs backend is exercised hermetically: posix shm is
         # macOS-limited and System V IPC depends on the host IPC namespace.
