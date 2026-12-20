@@ -13,7 +13,8 @@ COUNTER_TYPE="${COUNTER_TYPE:-fs}"
 case "$COUNTER_TYPE" in
     "sysv")
         COUNTER_CMD="sysv-counter"
-        NEEDS_SUDO=true
+        NEEDS_SUDO=false
+        if [[ $(uname -s) == Darwin ]]; then NEEDS_SUDO=true; fi
         ;;
     "posix")
         COUNTER_CMD="posix-counter"

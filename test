@@ -2,7 +2,7 @@
 # Run the counter test suite. Default backend: fs (cross-platform, no sudo).
 #   ./test                    # fs-counter
 #   COUNTER_TYPE=posix ./test # posix-counter (best on Linux; limited on macOS)
-#   COUNTER_TYPE=sysv  ./test # sysv-counter (needs passwordless sudo; skips cleanly otherwise)
+#   COUNTER_TYPE=sysv  ./test # sysv-counter (on macOS, skips without passwordless sudo)
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export PATH="$here/bin:$PATH"

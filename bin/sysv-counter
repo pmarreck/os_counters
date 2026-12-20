@@ -121,8 +121,8 @@ function Counter:create()
         C.shmctl(existing_shmid, C.IPC_RMID, nil)
     end
     
-    -- Now create new shared memory segment with permissive flags
-    self.shmid = C.shmget(self.key, ffi.sizeof("int"), bit.bor(C.IPC_CREAT, 0777))
+    -- Lua treats leading-zero literals as decimal. Give the owner read/write access.
+    self.shmid = C.shmget(self.key, ffi.sizeof("int"), bit.bor(C.IPC_CREAT, C.IPC_EXCL, tonumber("600", 8)))
     
     if self.shmid == -1 then
         local errno = get_errno()
@@ -145,7 +145,7 @@ end
 function Counter:attach()
     if self.shmid then return end -- already attached
     
-    self.shmid = C.shmget(self.key, ffi.sizeof("int"), 0777)
+    self.shmid = C.shmget(self.key, ffi.sizeof("int"), 0)
     if self.shmid == -1 then
         local errno = get_errno()
         error("Shared memory segment doesn't exist: " .. ffi.string(C.strerror(errno)))
