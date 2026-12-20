@@ -1,84 +1,109 @@
 # os_counters
 
-Cross-process **atomic counters** for the shell, implemented in [LuaJIT](https://luajit.org/),
-with three interchangeable backends that make different OS-level tradeoffs. They share one
-CLI (`create` / `get` / `inc` / `dec` / `set` / `destroy` / `list`), so you can pick the
-backend that fits your platform and durability needs.
+Count completed jobs across parallel shell scripts without losing an update.
+The LuaJIT `counter` CLI locks the file while it reads, adds one and writes the result.
+It completed [160 increments in 284 ms with eight workers](#native-run) on Linux.
+Here two background jobs each finish once, so the final count is **2**.
 
 ```sh
-counter create hits 0     # counter == fs-counter (the default backend)
-counter inc hits          # -> 1
-counter inc hits          # -> 2
-counter get hits          # -> 2
-counter destroy hits
+(
+  set -e
+  dir=$(mktemp -d)
+  export FS_COUNTER_DIR="$dir"
+  counter create done 0
+  counter inc done >/dev/null & a=$!
+  counter inc done >/dev/null & b=$!
+  wait "$a" "$b"
+  counter get done
+  counter destroy done >/dev/null 2>&1
+  rmdir "$dir"
+)
 ```
 
-## Backends & platform tradeoffs
+```text
+Counter 'done' created with value 0
+2
+```
 
-| Backend | Mechanism | macOS | Linux | sudo? | Notes |
-|---|---|---|---|---|---|
-| **`fs-counter`** (default, = `counter`) | file + `flock` locking under `$FS_COUNTER_DIR` (def. `${TMPDIR:-/tmp}/fs-counter`) | ✅ full | ✅ full | no | only backend with `list` + heavy concurrency coverage; portable |
-| **`posix-counter`** | POSIX shm (`shm_open`/`mmap`) | ⚠️ limited | ✅ | no | see macOS note |
-| **`sysv-counter`** | System V IPC (`shmget`/`shmat`) | ⚠️ needs sudo | ✅ | yes (macOS) | capped by `kern.sysv.shmmax` (4 MB default) |
+## Why one command matters
 
-These are real, current OS limitations (still present as of 2026), not implementation bugs:
-
-- **System V shm on macOS** caps a segment at **4 MB** by default (`kern.sysv.shmmax`,
-  tunable only via `sudo sysctl -w kern.sysv.shmmax=…`), and attaching needs elevated
-  privileges — hence `sysv-counter` requires `sudo` on macOS. On Linux it works unprivileged.
-- **POSIX shm on macOS** has a long-standing quirk: `ftruncate()` on a `shm_open` object
-  **only succeeds once** (subsequent calls fail with `EINVAL`), and there is no `/dev/shm`.
-  That makes `posix-counter` unreliable on macOS, so it is **not** the default.
-- **Filesystem locking** has none of these constraints, which is why `fs-counter` is the
-  portable default.
-
-Sources: [shared memory on Linux & macOS](https://www.deepanseeralan.com/tech/playing-with-shared-memory/),
-[posix_ipc #5 — ftruncate once on macOS](https://github.com/osvenskan/posix_ipc/issues/5),
-[darwin-kernel: shm_open/mmap EINVAL](https://lists.apple.com/archives/darwin-kernel/2005/Feb/msg00079.html).
+Suppose both workers run `counter get done` and see 0. If each then runs
+`counter set done 1`, two jobs finish but the total is 1. Each command holds
+a lock only for its own duration. Use `counter inc done` to keep the lock
+through the entire update. It prints the new value, so each worker can also
+claim a distinct sequence number.
 
 ## Install
 
-### Nix (flake)
+Install all four command names with Nix.
 
 ```sh
-nix run github:pmarreck/os_counters -- create hits 0   # runs `counter` (fs backend)
 nix profile install github:pmarreck/os_counters
 ```
 
-### Manual
+Or install [LuaJIT](https://luajit.org/), clone this repository and run
+`export PATH="$PWD/bin:$PATH"` from the checkout. Keep `bin/` and `lib/` together.
+For a single invocation, try `nix run github:pmarreck/os_counters -- --help`.
 
-Put `bin/` on your `PATH` (contains `fs-counter`, `posix-counter`, `sysv-counter`, and the
-`counter`→`fs-counter` symlink). `fs-counter` loads `lib/truthy.lua` relative to itself, so
-keep `bin/` and `lib/` siblings. Requires `luajit` on `PATH`.
+## Choose a backend
+
+| Command | Storage | Concurrent increments |
+|---|---|---|
+| `counter` or `fs-counter` | File with an exclusive `flock` | Atomic for cooperating workers |
+| `posix-counter` | POSIX shared memory via `shm_open` and `mmap` | Separate read and write can lose updates |
+| `sysv-counter` | System V shared memory via `shmget` and `shmat` | Separate read and write can lose updates |
+
+Use the same backend and name in every worker. All three support `create`,
+`inc`, `dec`, `get`, `set` and `destroy`. Only the file backend supports `list`.
+Create once before starting workers and destroy after they finish. Creating
+a shared memory counter can replace an existing one. Use distinct names.
+System V uses a numeric key derived from the name and creates owner-only segments.
+
+For files, choose a private directory with `FS_COUNTER_DIR` as in the example.
+The default is `${TMPDIR:-/tmp}/fs-counter` and files have mode `0666`.
+Use simple, trusted names. Set `FS_COUNTER_FSYNC=1` to request an `fsync`
+after writes. A lock protects against concurrent updates. A crash during
+a write can still leave an empty file.
+
+Prefer the file backend on macOS. The shared memory commands have reported
+permission limitations there. The run below covers Linux only.
+
+## Native run
+
+Eight Bash workers each launched 20 separate `inc` processes against one
+counter starting at zero. Each row is one run of the real LuaJIT CLI.
+Wall time includes process startup and waiting for workers. It excludes
+creation, the final read and cleanup.
+
+| Backend | Final count | Elapsed |
+|---|---:|---:|
+| `fs-counter` | 160 / 160 | 284 ms |
+| `posix-counter` | 160 / 160 | 229 ms |
+| `sysv-counter` | 160 / 160 | 244 ms |
+
+All three reached 160 in this run. Scheduling can hide a race, so a matching
+total alone cannot establish atomicity. Timing varies with system load.
+
+Measured on an AMD Ryzen Threadripper 3990X, Linux 6.18.66 x86-64,
+LuaJIT 2.1.1791890110 and Bash 5.3.15, with the file on tmpfs and
+`FS_COUNTER_FSYNC` unset. To repeat the [workload](https://github.com/pmarreck/os_counters/blob/5b574132b240b8e7e1ce132d09219b222b5b22ff/tests/measure)
+on Linux, run `nix develop -c bash tests/measure` in this checkout.
 
 ## Development
 
 ```sh
-direnv allow      # or: nix develop
-./test                      # fs backend (default) — quick, no sudo
-COUNTER_TYPE=posix ./test   # posix backend (best on Linux)
-COUNTER_TYPE=sysv  ./test   # sysv backend; SKIPS cleanly if passwordless sudo is unavailable
-nix flake check             # hermetic CI check (fs backend only — what Garnix runs)
+nix develop
+./test                       # file locking, including 32 × 10 increments
+COUNTER_TYPE=posix ./test    # shared memory CLI
+COUNTER_TYPE=sysv ./test     # System V CLI
+nix flake check              # sandboxed file tests
+nix build .#readme           # open result/README.html offline
+node tests/readme.mjs result/README.html  # requires Node and Chromium
 ```
 
-The `sysv` suite uses `sudo -n` and **skips cleanly (exit 0) rather than ever prompting for
-a password**, so unattended runs never hang. CI only exercises the `fs` backend because the
-sandbox has no sudo and POSIX/SysV shm behave differently there.
-
-## Layout
-
-```
-bin/fs-counter        filesystem-locking backend (the default)
-bin/posix-counter     POSIX shared-memory backend
-bin/sysv-counter      System V IPC backend
-bin/counter           -> fs-counter
-lib/truthy.lua        small shared helper required by fs-counter
-tests/counter_test    unified suite, parameterized by $COUNTER_TYPE
-tests/{fs,posix,sysv}*_test  thin wrappers that set COUNTER_TYPE and exec counter_test
-flake.nix             dev shell, package, and CI check
-test                  test runner
-```
+On macOS the System V suite skips if `sudo -n` is unavailable.
+The two shared memory suites check the command interface sequentially.
 
 ## License
 
-MIT © Peter Marreck
+[MIT](https://github.com/pmarreck/os_counters/blob/yolo/LICENSE) © Peter Marreck

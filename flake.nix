@@ -2,7 +2,7 @@
   description = "os_counters — cross-process atomic counters in LuaJIT with three backends (filesystem locking, POSIX shm, System V IPC) trading off portability vs. capability per OS";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
+    nixpkgs.url = "github:NixOS/nixpkgs/78cc855faf4382e44b781c23bf9f456b924ef0e2";
     flake-utils.url = "github:numtide/flake-utils";
   };
 
@@ -34,7 +34,7 @@
             runHook postInstall
           '';
           meta = with pkgs.lib; {
-            description = "Cross-process atomic counters (LuaJIT): fs / POSIX shm / System V IPC backends";
+            description = "Atomic file counters for shell workers, plus POSIX and System V shared memory CLIs";
             license = licenses.mit;
             platforms = platforms.unix;
             mainProgram = "counter";
@@ -43,9 +43,10 @@
       in {
         packages.default = os_counters;
         packages.os_counters = os_counters;
+        packages.readme = import ./docs/readme.nix { inherit pkgs; };
 
         # Garnix runs this. Only the fs backend is exercised hermetically: posix shm is
-        # macOS-limited and sysv IPC needs elevated privileges (no sudo in the sandbox).
+        # macOS-limited and System V IPC depends on the host IPC namespace.
         # The posix/sysv backends remain runnable locally via `COUNTER_TYPE=… ./test`.
         checks.counter-test = pkgs.runCommand "counter-test"
           { nativeBuildInputs = runtimeTools ++ testTools; } ''

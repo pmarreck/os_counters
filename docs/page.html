@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>@@TITLE@@ · Two workers, one counter</title>
+<meta name="description" content="@@DESCRIPTION@@">
+<link rel="canonical" href="@@URL@@">
+<link rel="icon" href="counter.png" type="image/png">
+<link rel="apple-touch-icon" href="counter.png">
+<meta property="og:title" content="@@TITLE@@ · Two workers, one counter">
+<meta property="og:description" content="@@DESCRIPTION@@">
+<meta property="og:type" content="website">
+<meta property="og:url" content="@@URL@@">
+<meta property="og:image" content="https://pmarreck.github.io/os_counters/preview.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Two shell jobs increment done. The final count is 2.">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="@@TITLE@@ · Two workers, one counter">
+<meta name="twitter:description" content="@@DESCRIPTION@@">
+<meta name="twitter:image" content="https://pmarreck.github.io/os_counters/preview.png">
+<meta name="twitter:image:alt" content="Two shell jobs increment done. The final count is 2.">
+<script type="application/json" id="frontmatter">@@META@@</script>
+<style>@@STYLE@@</style>
+</head>
+<body>
+<header>
+  <a class="brand" href="#top"><b>+1</b> @@TITLE@@</a>
+  <nav><a href="#demo">Demo</a><a href="#install">Install</a><a href="#native-run">Native run</a>
+  <a href="https://github.com/pmarreck/os_counters">GitHub ↗</a></nav>
+</header>
+<main id="top">
+  <div class="hero">
+    <div><h1>Two workers.<br><em>One counter.</em></h1>@@LEAD@@</div>
+    <div class="example"><div class="line"><strong>Shell example</strong><span>counter / fs</span></div>@@EXAMPLE@@</div>
+  </div>
+  <section id="demo" aria-labelledby="heading">
+    <div class="controls">
+      <div class="line"><strong>Virtual clients</strong><button id="reset" hidden>Reset ↺</button></div>
+      <h2 id="heading">Make an update disappear</h2>
+      <p id="fallback">A and B both read 0. Each writes 1. Two atomic increments would give 2.
+      Enable JavaScript to choose the order yourself.</p>
+      <div id="inputs" hidden>
+        <p>Tap a client once to read, again to write. Try <b>A B A B</b> to make both read the same value. Each write also finishes one atomic increment.</p>
+        <div class="buttons">
+          <button data-client="A">A · Read</button><button data-client="B">B · Read</button>
+        </div>
+        <div class="presets">
+          <button data-sequence="ABAB">Overlap · ABAB</button>
+          <button data-sequence="AABB">In order · AABB</button>
+        </div>
+        <div id="terminal" hidden>
+          <p>At <code>step &gt;</code> type A, B or a sequence, then press Enter. Type <code>reset</code> to start over.</p>
+          <div id="tty"></div>
+        </div>
+      </div>
+    </div>
+    <div class="plot">
+      <div class="line"><strong>Counter / done</strong><span id="engine">Example</span></div>
+      <div id="results" aria-live="polite" aria-atomic="true">
+        <div class="totals">
+          <div>Read + write <b id="split">1</b></div>
+          <div>Atomic inc <b id="safe">2</b></div>
+        </div>
+        <p id="status">One update lost.</p>
+      </div>
+      <div id="history" hidden><div class="line"><strong>Step history</strong><span id="steps"></span></div>
+        <ol id="trace"></ol>
+      </div>
+      <p class="caption">You control two simulated clients in this tab. No shell or OS backend runs here.
+      <a href="#native-run">See the measured Linux run ↓</a></p>
+    </div>
+  </section>
+  <article>@@GUIDE@@</article>
+</main>
+<footer>
+  <details><summary>How this demo works and licenses</summary>
+    <p>The split update saves a value in each client's memory. A write stores that value plus one, even if the other client has changed the total. On each write, the second counter runs one WebAssembly <code>i32.atomic.rmw.add</code> when supported. The JavaScript fallback adds one in a single step. The native file backend uses a lock instead.</p>
+    <p>Ghostty Web supplies the optional terminal. Its input goes only to this demo. Everything resets on reload. The page bundles os_counters, ghostty-web and Ghostty under the following licenses.</p>
+    <pre>@@LICENSE@@</pre>
+  </details>
+  <a href="#top">Back to top ↑</a>
+</footer>
+<script>@@GHOSTTY@@</script>
+<script>
+@@TERMINAL@@
+</script>
+<script>
+const wasmBase64 = '@@WASM@@'
+@@DEMO@@
+</script>
+</body></html>
