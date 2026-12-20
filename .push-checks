@@ -1,3 +1,5 @@
 checks.x86_64-linux.counter-test
 checks.x86_64-linux.readme
 checks.x86_64-linux.browser-cli
+checks.x86_64-linux.elm
+checks.x86_64-linux.web

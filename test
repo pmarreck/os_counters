@@ -1,11 +1,20 @@
 #!/usr/bin/env bash
 # Run the counter test suite. Default backend: fs (cross-platform, no sudo).
-#   ./test                    # fs-counter
+#   ./test                    # fs-counter and flake checks
+#   COUNTER_TYPE=fs ./test    # fs-counter only
 #   COUNTER_TYPE=posix ./test # posix-counter (best on Linux; limited on macOS)
 #   COUNTER_TYPE=sysv  ./test # sysv-counter (on macOS, skips without passwordless sudo)
 set -euo pipefail
 here="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 export PATH="$here/bin:$PATH"
 export COUNTER_TEST_FILE="$here/tests/counter_test"
-export COUNTER_TYPE="${COUNTER_TYPE:-fs}"
-exec "$here/tests/counter_test" "$@"
+backend="${COUNTER_TYPE:-fs}"
+if [[ "$backend" == fs && -z "${FS_COUNTER_DIR:-}" ]]; then
+    work="$(mktemp -d)"
+    trap 'rm -rf -- "$work"' EXIT
+    export FS_COUNTER_DIR="$work/counters"
+fi
+COUNTER_TYPE="$backend" "$here/tests/counter_test" "$@"
+if [[ -z "${COUNTER_TYPE:-}" ]]; then
+    nix flake check --max-jobs 1 --cores 2 "$here"
+fi
