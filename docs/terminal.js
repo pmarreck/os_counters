@@ -10,6 +10,15 @@ async function openTerminal(element, prompt, submit) {
   const focus = term.focus
   term.focus = () => {}
   try { term.open(element) } finally { term.focus = focus }
+  // Ghostty can route keystrokes through the host or its hidden textarea.
+  const syncCursor = () => {
+    term.options.cursorBlink = document.hasFocus() && element.contains(document.activeElement)
+  }
+  element.addEventListener('focusin', syncCursor)
+  element.addEventListener('focusout', syncCursor)
+  window.addEventListener('focus', syncCursor)
+  window.addEventListener('blur', syncCursor)
+  syncCursor()
   element.setAttribute("aria-label", "Step a client with A or B, or type reset")
   const fit = () => term.resize(Math.max(22,Math.floor(element.clientWidth/9)),4)
   fit()

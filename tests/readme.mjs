@@ -4,6 +4,77 @@ import fs from 'node:fs'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import {pathToFileURL} from 'node:url'
+
+// Advance Ghostty Web 0.4's blink timer explicitly, leaving browser paints real.
+function installBlinkClock() {
+  const schedule = window.setInterval
+  const cancel = window.clearInterval
+  const timers = new Map()
+  let id = 0
+  window.setInterval = (fn, ms, ...args) => {
+    if (ms !== 530) return schedule(fn, ms, ...args)
+    timers.set(--id, fn)
+    return id
+  }
+  window.clearInterval = key => {
+    if (!timers.delete(key)) cancel(key)
+  }
+  window.cursorFrames = async () => {
+    const canvas = document.querySelector('#tty canvas')
+    const context = canvas.getContext('2d')
+    const frames = []
+    for (let tick = 0; tick < 3; tick++) {
+      if (tick) for (const blink of timers.values()) blink()
+      await new Promise(requestAnimationFrame)
+      const pixels = context.getImageData(0, 0, canvas.width, canvas.height).data
+      let block = 0
+      for (let i = 0; i < pixels.length; i += 4) {
+        // Only the block uses #f0cc09. The prompt is a different yellow.
+        if (pixels[i] === 240 && pixels[i+1] === 204 && pixels[i+2] === 9) block++
+      }
+      frames.push(block > 48)
+    }
+    return frames
+  }
+}
+
+async function checkCursor(js, initiallyFocused) {
+  const blinking = [true, false, true]
+  const steady = [true, true, true]
+  const initial = await js('cursorFrames()')
+  const carets = await js(`(() => {
+    const host = document.querySelector('#tty')
+    const keyboard = host.querySelector('textarea')
+    const other = document.body.appendChild(document.createElement('input'))
+    const color = el => getComputedStyle(el).caretColor
+    const colors = [host, keyboard, ...host.querySelectorAll('[contenteditable]')].map(color)
+    const outside = color(other)
+    other.remove()
+    return {colors, outside}
+  })()`)
+  console.log('Initial block frames and caret colors', initial, carets)
+  const transparent = 'rgba(0, 0, 0, 0)'
+  for (const color of carets.colors) assert.equal(color, transparent, 'browser caret in terminal')
+  assert.notEqual(carets.outside, transparent)
+  assert.deepEqual(initial, initiallyFocused ? blinking : steady)
+  const focus = (selector, expected) => js(`(async () => {
+    const target = document.querySelector('${selector}')
+    target.focus({preventScroll:true})
+    return [document.activeElement === target, await cursorFrames()]
+  })()`).then(actual => assert.deepEqual(actual, [true, expected], selector))
+  await focus('#tty', blinking)
+  await focus('#tty textarea', blinking)
+  // Simulate an inactive window while keyboard focus stays inside the terminal.
+  assert.deepEqual(await js(`document.hasFocus = () => false
+    window.dispatchEvent(new Event('blur'))
+    cursorFrames()`), steady)
+  assert.deepEqual(await js(`delete document.hasFocus
+    window.dispatchEvent(new Event('focus'))
+    cursorFrames()`), blinking)
+  await focus('#reset', steady)
+  await focus('#tty', blinking)
+}
+
 const profile=fs.mkdtempSync(path.join(tmpdir(),"counter-check-"))
 const p=spawn('chromium',['--headless','--disable-gpu','--no-first-run','--disable-background-networking','--remote-debugging-pipe','--user-data-dir='+profile,'about:blank'],{stdio:['ignore','ignore','ignore','pipe','pipe']})
 let id=0,buf=''
@@ -31,6 +102,7 @@ try{
  return r.result.value
  }
  await dom('Page.enable')
+ await dom('Page.addScriptToEvaluateOnNewDocument',{source:'('+installBlinkClock+')()'})
  const arg=process.argv[2] || 'result-docs/README.html'
  const url=arg.startsWith('https://')?arg:pathToFileURL(path.resolve(arg)).href
  const until=async condition=>{
@@ -65,6 +137,7 @@ try{
    await fit()
    await counts(0,0)
    await capture('top-'+width)
+   await checkCursor(js,width>850)
    for(const id of 'ABAB')await click('[data-client="'+id+'"]')
    await counts(1,2)
    await js('document.querySelector("#demo").scrollIntoView()')
@@ -99,6 +172,12 @@ try{
    await js('history.forward()')
    await until('location.hash==="#demo"')
  }
+ await size(1360)
+ await load('?fragment=1#demo')
+ await until('document.querySelector("#tty canvas")!==null')
+ assert.equal(await js('document.querySelector("#tty").contains(document.activeElement)'),false)
+ assert.deepEqual(await js('cursorFrames()'),[true,true,true])
+ await size(320)
  await dom('Page.addScriptToEvaluateOnNewDocument',{source:'window.WebAssembly=undefined'})
  await load('?fallback=1#demo')
  await click('[data-sequence="ABAB"]')
