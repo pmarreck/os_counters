@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# One Linux sample. Run with Bash 5 from the repository root.
+set -euo pipefail
+export FS_COUNTER_DIR
+FS_COUNTER_DIR=$(mktemp -d)
+unset FS_COUNTER_FSYNC
+key="osc-$(< /proc/sys/kernel/random/uuid)"
+active=
+cleanup() {
+    if [[ -n $active ]]; then "$active" destroy "$key" >/dev/null 2>&1 || true; fi
+    rmdir "$FS_COUNTER_DIR"
+}
+trap cleanup EXIT
+uname -smr
+luajit -v
+printf '8 workers × 20 increments\n'
+for cmd in bin/fs-counter bin/posix-counter bin/sysv-counter; do
+    "$cmd" create "$key" 0 >/dev/null
+    active=$cmd
+    pids=()
+    start=${EPOCHREALTIME/./}
+    for ((worker=0; worker<8; worker++)); do
+        (
+            for ((i=0; i<20; i++)); do
+                "$cmd" inc "$key" >/dev/null
+            done
+        ) &
+        pids+=("$!")
+    done
+    failed=0
+    for pid in "${pids[@]}"; do wait "$pid" || failed=1; done
+    end=${EPOCHREALTIME/./}
+    if ((failed)); then exit 1; fi
+    value=$("$cmd" get "$key")
+    printf '%s  %d/160  %d ms\n' "$cmd" "$value" "$(((end-start+500)/1000))"
+    "$cmd" destroy "$key" >/dev/null 2>&1
+    active=
+    if [[ $cmd == bin/fs-counter && $value != 160 ]]; then exit 1; fi
+done

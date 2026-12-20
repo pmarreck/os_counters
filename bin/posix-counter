@@ -1,10 +1,10 @@
 #!/usr/bin/env luajit
 
 --[[
-POSIX-Counter: Atomic Counter using POSIX Shared Memory
+POSIX-Counter: Counter using POSIX Shared Memory
 
 A LuaJIT-based atomic counter utility using POSIX shared memory (shm_open/mmap).
-This implementation provides cross-process atomic counters but has platform limitations:
+This implementation provides cross-process counters but has platform limitations:
 
 ⚠️  SUDO REQUIRED ON MACOS:
    - POSIX shared memory requires elevated privileges on macOS
@@ -18,14 +18,14 @@ This implementation provides cross-process atomic counters but has platform limi
 
 🔧 TECHNICAL DETAILS:
    - Uses POSIX shm_open/mmap for shared memory
-   - Memory-mapped integer with atomic operations
+   - Memory-mapped integer with separate reads and writes
    - Named shared memory objects for inter-process access
    - Standard POSIX APIs for cross-platform compatibility
 
 📝 NOTE: fs-counter is the recommended default implementation as it works
    without sudo privileges using filesystem-based locking in /tmp (RAMdisk).
 
-Usage: sudo posix-counter <action> [key] [value]
+Usage: posix-counter <action> [key] [value]
 Actions: create, inc, dec, set, get, destroy
 --]]
 
@@ -259,24 +259,24 @@ end
 -- CLI Interface
 local function show_help()
     print([[
-posix-counter - POSIX Shared Memory Atomic Counter
+posix-counter - POSIX shared memory counter
 
 ⚠️  REQUIRES SUDO ON MACOS - This implementation requires elevated privileges
     for cross-process shared memory access. Use fs-counter for sudo-free operation.
 
-✅ PASSES UNIFIED TEST SUITE - Fully compatible with counter contract when run with sudo.
+Concurrent writers can lose updates. Use fs-counter for atomic increments.
 
-Usage: sudo posix-counter <action> [key] [value]
+Usage: posix-counter <action> [key] [value]
 
 Actions:
   create <key> [initial_value]  Create counter with optional initial value (default: 0)
-  inc <key>                     Increment counter atomically, return new value
-  dec <key>                     Decrement counter atomically, return new value
+  inc <key>                     Increment counter, return new value
+  dec <key>                     Decrement counter, return new value
   set <key> <value>             Set counter to specific value
   get <key>                     Get current counter value
   destroy <key>                 Destroy counter
-  destroy --force <key>         Destroy counter (ignore if doesn't exist)
-  destroy -f <key>              Same as --force
+  destroy <key> --force         Destroy counter (ignore if doesn't exist)
+  destroy <key> -f              Same as --force
 
 Options:
   -h, --help                    Show this help message
@@ -284,18 +284,18 @@ Options:
   --about                       Show detailed information
 
 Examples:
-  sudo posix-counter create mycounter 10
-  sudo posix-counter inc mycounter
-  sudo posix-counter get mycounter
-  sudo posix-counter destroy mycounter
+  posix-counter create mycounter 10
+  posix-counter inc mycounter
+  posix-counter get mycounter
+  posix-counter destroy mycounter
 
-Note: Consider using 'fs-counter' instead - it provides the same functionality
-      without requiring sudo privileges.
+Use fs-counter for concurrent writers
+without requiring sudo privileges.
 ]])
 end
 
 local function print_about()
-    print("Atomic counter using POSIX shared memory")
+    print("POSIX shared memory counter. Use fs-counter for atomic updates.")
 end
 
 -- Main CLI dispatch

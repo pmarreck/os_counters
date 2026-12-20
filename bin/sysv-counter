@@ -1,6 +1,6 @@
 #!/usr/bin/env luajit
 --[[
-sysv-counter: System V IPC atomic counter utility
+sysv-counter: System V IPC counter utility
 
 DESIGN RATIONALE:
 This utility is implemented in LuaJIT rather than C or shell scripts for several key reasons:
@@ -27,7 +27,7 @@ This utility is implemented in LuaJIT rather than C or shell scripts for several
 4. PERFORMANCE:
    - LuaJIT compiles to native machine code via JIT compilation
    - FFI calls have minimal overhead - nearly as fast as native C
-   - Atomic operations map directly to system calls
+   - Concurrent increments can lose updates
    - Much faster than shell script alternatives using external tools
 
 5. MAINTAINABILITY:
@@ -231,14 +231,14 @@ end
 -- CLI interface
 local function show_help()
     print([[
-sysv-counter - System V IPC Atomic Counter
+sysv-counter - System V IPC counter
 
 ⚠️  REQUIRES SUDO ON MACOS - This implementation requires elevated privileges
     for System V IPC access. Use fs-counter for sudo-free operation.
 
-✅ PASSES UNIFIED TEST SUITE - Fully compatible with counter contract when run with sudo.
+Concurrent writers can lose updates. Use fs-counter for atomic increments.
 
-Usage: sudo sysv-counter <action> [key] [initial_value|--force]
+Usage: sysv-counter <action> [key] [initial_value|--force]
 
 ACTIONS:
   create <key> [initial]     Create counter with key (default initial: 0)
@@ -249,19 +249,19 @@ ACTIONS:
   destroy <key> [--force|-f] Destroy counter (use --force to not error if non-existent)
 
 EXAMPLES:
-  sudo sysv-counter create progress 0
-  sudo sysv-counter inc progress
-  sudo sysv-counter dec progress
-  sudo sysv-counter set progress 42
-  sudo sysv-counter get progress
-  sudo sysv-counter destroy progress
-  sudo sysv-counter destroy progress --force
+  sysv-counter create progress 0
+  sysv-counter inc progress
+  sysv-counter dec progress
+  sysv-counter set progress 42
+  sysv-counter get progress
+  sysv-counter destroy progress
+  sysv-counter destroy progress --force
 
 The key is a string identifier for the counter. Multiple processes can
 share the same counter by using the same key.
 
-Note: Consider using 'fs-counter' instead - it provides the same functionality
-      without requiring sudo privileges.
+Use fs-counter for concurrent writers
+without requiring sudo privileges.
 
 DESTROY OUTPUT:
   Outputs to stderr: "'<key>' counters destroyed:"
@@ -271,7 +271,7 @@ DESTROY OUTPUT:
 end
 
 local function print_about()
-    print("Atomic counter using System V IPC shared memory")
+    print("System V shared memory counter. Use fs-counter for atomic updates.")
 end
 
 local function main()
