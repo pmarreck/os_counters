@@ -78,7 +78,7 @@ try{
    assert.deepEqual({positions,copied},{positions:[scroll,scroll,scroll],copied:'Split 0'})
  }
  const counts=async (split,safe)=>{await js('paint()');assert.deepEqual(await js('[document.querySelector("#split").textContent,document.querySelector("#safe").textContent]'), [String(split),String(safe)])}
- const size=width=>dom('Emulation.setDeviceMetricsOverride',{width,height:width===3440?1440:860,deviceScaleFactor:1,mobile:width<500})
+ const size=(width,deviceScaleFactor=1)=>dom('Emulation.setDeviceMetricsOverride',{width,height:width===3440?1440:860,deviceScaleFactor,mobile:width<500})
  const load=async suffix=>{
    await dom('Page.navigate',{url:url+suffix})
    await until('location.href==='+JSON.stringify(url+suffix)+' && document.readyState==="complete"')

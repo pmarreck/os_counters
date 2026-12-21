@@ -1,12 +1,12 @@
 { pkgs }:
 let
-  revision = "2a8de03c5ae2be483050ce973470c8e43b057d2c";
+  revision = "9bc6368c499c60d5c1f307ad6afacb800ba555a2";
   base = "https://raw.githubusercontent.com/pmarreck/xattr_stream/${revision}/web/shared/ghostty/v1";
   files = {
     "LineEditor.elm" = "sha256-+H6eCpHD1NW6vtiRHkPFMDZdXzPGyyDT5eCYjaQPxmc=";
-    "ghostty.mjs" = "sha256-3CG7IXtkSqONn3oQ4/4rXpOmhl3Pca7pR+JGvHASpv8=";
-    "frames.mjs" = "sha256-pJ+VkPcmFxC+PQKKR9UZ4XeatfO1KPYN2cOXWMvjVTE=";
-    "renderer-check.mjs" = "sha256-kowDzz7ihc0MXZRfOOXBmU3V73J/DDd0788hGnSdSdc=";
+    "ghostty.mjs" = "sha256-4sC0jIh7OLUTU6kNE2cW43DKs7nJf4/pnHjfZ3X5mZI=";
+    "frames.mjs" = "sha256-aIaC/F1UfAqbbsEfs9tyN+wVppqRdd6cUPbwopE0Ick=";
+    "renderer-check.mjs" = "sha256-VTvg0TzjEjCL4CJZ9m3s5yh2IRkfZhgj972G3AmzjqM=";
     "LICENSE" = "sha256-Iz258IS7MCPDDBtGWsLOo6GMHKr2vEVcyrMWx/IxYnY=";
   };
   install = name: hash:

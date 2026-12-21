@@ -90,6 +90,13 @@ await browserChecks(installClock,async ({dom,js,until,click,keys,drag,counts,siz
  await load('?fragment=1#demo')
  await until('document.querySelector("#tty canvas")!==null')
  await check('fragment',async ()=>assert.deepEqual(await js('cursorFrames()'),Array(5).fill([240,204,9,255])))
- await verifyRenderer(js)
+ for(const scale of [1,1.25,2]){
+   await size(1360,scale)
+   await load("?scale="+scale+"#demo")
+   await until('document.querySelector("#tty canvas")!==null')
+   assert.equal(await js("devicePixelRatio"),scale)
+   await checkCursor(assert,js,dom,false)
+   await verifyRenderer(js)
+ }
  assert.deepEqual(failures,[])
 })
