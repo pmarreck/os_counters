@@ -16,6 +16,9 @@ pkgs.stdenvNoCC.mkDerivation {
     fileset = pkgs.lib.fileset.unions [ ./elm.json ./src ];
   };
   nativeBuildInputs = [ elm pkgs.uglify-js ];
+  postPatch = ''
+    cp ${import ../shared.nix { inherit pkgs; }}/LineEditor.elm src/LineEditor.elm
+  '';
   buildPhase = import ./nix/elm-home.nix {
     inherit pkgs elm;
     projects = [{ elmJson = ./elm.json; sources = import ./elm-srcs.nix; }];

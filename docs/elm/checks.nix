@@ -13,6 +13,9 @@ pkgs.stdenvNoCC.mkDerivation {
     fileset = pkgs.lib.fileset.unions [ ./elm.json ./src ./tests ./review/elm.json ./review/src ];
   };
   nativeBuildInputs = [ elm elmPackages.elm-format elmPackages.elm-test-rs elmPackages.elm-review pkgs.nodejs ];
+  postPatch = ''
+    cp ${import ../shared.nix { inherit pkgs; }}/LineEditor.elm src/LineEditor.elm
+  '';
   buildPhase = import ./nix/elm-home.nix {
     inherit pkgs elm;
     projects = [

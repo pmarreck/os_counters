@@ -45,6 +45,7 @@
         packages.os_counters = os_counters;
         packages.readme = import ./docs/readme.nix { inherit pkgs; };
         packages.web = import ./docs/elm { inherit pkgs; };
+        packages.terminal = import ./docs/shared.nix { inherit pkgs; };
         checks.web = self.packages.${system}.web;
         checks.readme = self.packages.${system}.readme;
         checks.elm = import ./docs/elm/checks.nix { inherit pkgs; };

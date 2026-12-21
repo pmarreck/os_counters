@@ -101,13 +101,14 @@ COUNTER_TYPE=posix ./test    # shared memory CLI
 COUNTER_TYPE=sysv ./test     # System V CLI
 nix build .#readme           # open result/README.html offline
 node tests/readme.mjs result/README.html  # requires Node and Chromium
-node tests/terminal-v1.mjs result/README.html  # required before the Elm release
+node tests/terminal-v1.mjs result/README.html  # shared renderer and editor checks
 ```
 
 The page builds from this README. Elm manages the race, command input and
 results. The browser runs the same Lua operations as the file CLI using
 Fengari and a private table. Try `counter create jobs 37`, then `counter inc jobs`.
-Reset clears the table and the race. The browser accepts 16 counters, ASCII
+Use the arrow keys to edit or recall a command. Reset clears the table,
+command history and race. The browser accepts 16 counters, ASCII
 names of up to 32 letters, digits, underscores or hyphens and signed integers
 of up to nine digits. Use the native tools to test file locks and shared memory.
 

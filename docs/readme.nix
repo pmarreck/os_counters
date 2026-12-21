@@ -1,5 +1,6 @@
 { pkgs }:
 let
+  shared = import ./shared.nix { inherit pkgs; };
   web = import ./elm { inherit pkgs; };
   cli = import ./cli.nix { inherit pkgs; };
   ghostty = pkgs.fetchurl {
@@ -15,6 +16,8 @@ pkgs.runCommand "os-counters-readme" {
   cp ${../LICENSE} LICENSE
   cp ${cli}/{cli.js,fengari-LICENSE} .
   cp ${web}/{elm.min.js,elm-LICENSE} .
+  cp ${shared}/ghostty.mjs .
+  cp ${shared}/LICENSE shared-LICENSE
   cp ${./.}/{page.html,style.css,generate.mjs,terminal.js,engine.js,counter.wat,ghostty-LICENSE} .
   wat2wasm --enable-threads counter.wat -o counter.wasm
   node generate.mjs

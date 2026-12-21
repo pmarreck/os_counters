@@ -30,9 +30,9 @@ const page = render(read('page.html'), {
   STYLE: read('style.css'), WASM: wasm.toString('base64'),
   GHOSTTY: read('package/dist/ghostty-web.umd.cjs'),
   ELM: read('elm.min.js'), ENGINE: read('cli.js') + read('engine.js'),
-  TERMINAL: read('terminal.js'),
+  TERMINAL: read('ghostty.mjs') + '\n' + read('terminal.js'),
   LICENSE: escape(read('LICENSE') + '\n' + read('package/LICENSE') + '\n' + read('ghostty-LICENSE') + '\n' +
-    read('fengari-LICENSE') + '\n' + read('elm-LICENSE')),
+    read('fengari-LICENSE') + '\n' + read('elm-LICENSE') + '\n' + read('shared-LICENSE')),
 })
 assert.doesNotMatch(page, /@@[A-Z]+@@|\/home\/|\/nix\/store\//)
 assert.match(page, /id="native-run"/)

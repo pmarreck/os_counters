@@ -1,8 +1,12 @@
-// Required before publication. The old binary cursor and append-only prompt
-// fail these independently of the existing README checks.
 import {browserChecks} from './browser.mjs'
 import {installClock,checkCursor} from './cursor.mjs'
 import assert from 'node:assert/strict'
+
+import {execFileSync} from 'node:child_process'
+import {pathToFileURL} from 'node:url'
+
+const shared = execFileSync('nix', ['build','--no-link','--print-out-paths','--max-jobs','1','--cores','2','.#terminal'], {encoding:'utf8'}).trim()
+const {verifyRenderer} = await import(pathToFileURL(shared + '/renderer-check.mjs'))
 
 await browserChecks(installClock,async ({dom,js,until,click,keys,drag,counts,size,load,focus,current})=>{
  const edit = async width=>{
@@ -86,5 +90,6 @@ await browserChecks(installClock,async ({dom,js,until,click,keys,drag,counts,siz
  await load('?fragment=1#demo')
  await until('document.querySelector("#tty canvas")!==null')
  await check('fragment',async ()=>assert.deepEqual(await js('cursorFrames()'),Array(5).fill([240,204,9,255])))
+ await verifyRenderer(js)
  assert.deepEqual(failures,[])
 })

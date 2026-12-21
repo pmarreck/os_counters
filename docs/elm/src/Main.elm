@@ -7,6 +7,7 @@ import Html.Events exposing (on, onClick, onInput, onSubmit)
 import Json.Decode as Decode
 import Json.Encode as Encode
 import Lab exposing (Action(..), Feedback(..), State(..))
+import LineEditor
 import Race exposing (Client(..), Race, Step(..))
 
 
@@ -25,6 +26,7 @@ type Terminal
 type alias Model =
     { lab : Lab.Model
     , terminal : Terminal
+    , editor : LineEditor.Editor
     , field : String
     , queue : List Action
     }
@@ -35,7 +37,14 @@ type Msg
     | Edit String
     | Answer Decode.Value
     | Mounted
+    | Keys String
+    | Paste String
     | Failed
+
+
+fresh : LineEditor.Editor
+fresh =
+    LineEditor.init { limit = 96, historyLimit = 16 }
 
 
 example : String
@@ -52,6 +61,7 @@ init flags =
     in
     ( { lab = Result.withDefault (Lab.init False False) (Decode.decodeValue capabilities flags)
       , terminal = Loading
+      , editor = fresh
       , field = example
       , queue = []
       }
@@ -73,8 +83,8 @@ dispatch model =
 
                     updated : Model
                     updated =
-                        if Maybe.withDefault False (Maybe.map .reset request) then
-                            { model | lab = lab, field = example, queue = rest }
+                        if request |> Maybe.map .reset |> Maybe.withDefault False then
+                            { model | lab = lab, editor = fresh, field = example, queue = rest }
 
                         else
                             { model | lab = lab, queue = rest }
@@ -105,6 +115,20 @@ update msg model =
         Mounted ->
             ( { model | terminal = Active }, Cmd.none )
 
+        Paste chunk ->
+            ( { model | editor = LineEditor.paste chunk model.editor }, Cmd.none )
+
+        Keys chunk ->
+            let
+                ( editor, lines ) =
+                    LineEditor.feed chunk model.editor
+            in
+            if List.length lines + List.length model.queue > 16 then
+                update Failed model
+
+            else
+                dispatch { model | editor = editor, queue = model.queue ++ List.map Submit lines }
+
         Failed ->
             ( { model | terminal = Unavailable }, Cmd.none )
 
@@ -118,8 +142,11 @@ terminalEvent =
                 "mounted" ->
                     Decode.succeed Mounted
 
-                "submit" ->
-                    Decode.map (Submit >> Run) (Decode.field "line" Decode.string)
+                "keys" ->
+                    Decode.map Keys (Decode.field "data" Decode.string)
+
+                "paste" ->
+                    Decode.map Paste (Decode.field "data" Decode.string)
 
                 _ ->
                     Decode.succeed Failed
@@ -130,11 +157,22 @@ terminalEvent =
         ]
 
 
-screen : Race -> Encode.Value
-screen race =
+screen : Model -> Encode.Value
+screen model =
+    let
+        line : { text : String, cursor : Int }
+        line =
+            LineEditor.snapshot model.editor
+
+        race : Race
+        race =
+            model.lab.race
+    in
     Encode.object
-        [ ( "summary", Encode.string ("Split " ++ String.fromInt race.split ++ " / Atomic " ++ String.fromInt race.total) )
-        , ( "prompt", Encode.string "step > " )
+        [ ( "output", Encode.list Encode.string [ "Split " ++ String.fromInt race.split ++ " / Atomic " ++ String.fromInt race.total ] )
+        , ( "prefix", Encode.string "step > " )
+        , ( "text", Encode.string line.text )
+        , ( "cursor", Encode.int line.cursor )
         ]
 
 
@@ -152,14 +190,14 @@ terminalView model =
                             "Starting the terminal…"
 
                          else
-                            "Type A, B or a sequence and press Enter. For editing, use the command field below."
+                            "Type a sequence or a counter command and press Enter. Use ↑ to recall a line."
                         )
                     ]
                 , Html.node "counter-terminal"
                     [ id "tty"
-                    , attribute "aria-label" "Step a client with A or B, or type reset"
+                    , attribute "aria-label" "Type A or B, a counter command, help or reset. Press Enter to run."
                     , on "terminal" terminalEvent
-                    , attribute "data-frame" (Encode.encode 0 (screen model.lab.race))
+                    , attribute "data-frame" (Encode.encode 0 (screen model))
                     ]
                     []
                 ]
@@ -273,7 +311,7 @@ outputView state =
                 [ text "Commands use a separate counter. Start with ", code [] [ text "done = 0" ], text ". Run the example or create your own counter." ]
 
             Ready Instructions ->
-                [ pre [] [ text "A or B    Read, then write\nABAB      Interleave two updates\nreset     Clear both workspaces\ncounter --help    Show CLI usage" ] ]
+                [ pre [] [ text "A or B    Read, then write\nABAB      Interleave two updates\nreset     Clear both workspaces\n↑ ↓       Browse recent commands\n← →       Move the insertion point\ncounter --help    Show CLI usage" ] ]
 
             Ready (Problem message) ->
                 [ p [ class "error" ] [ text message ] ]

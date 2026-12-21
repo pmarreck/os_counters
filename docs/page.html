@@ -48,7 +48,8 @@
 <footer>
   <details><summary>How this demo works and licenses</summary>
     <p>The split update saves a value in each client's memory. A write stores that value plus one, even if the other client has changed the total. The second counter replays the schedule with one WebAssembly <code>i32.atomic.rmw.add</code> per completed write when supported. The Elm fallback adds one in a single step. The native file backend uses a lock instead.</p>
-    <p>Elm handles commands and results. Fengari runs the file counter’s Lua commands against temporary memory. No host files, locks or shell processes are used. All input stays in this tab and resets on reload. The page bundles os_counters, Elm, Fengari, Ghostty Web and Ghostty under the following licenses.</p>
+    <p>Elm handles commands, editing and results. Fengari runs the file counter’s Lua commands against temporary memory. No host files, locks or shell processes are used. All input stays in this tab and resets on reload. The page bundles os_counters, Elm, Fengari, Ghostty Web, Ghostty and the shared xattr_stream terminal components under the following licenses.</p>
+    <p>The terminal uses <a href="https://usgraphics.com/products/berkeley-mono">Berkeley Mono</a> by U.S. Graphics Company when installed locally. No fonts are bundled.</p>
     <pre>@@LICENSE@@</pre>
   </details>
   <a href="#top">Back to top ↑</a>
